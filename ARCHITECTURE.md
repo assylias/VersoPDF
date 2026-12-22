@@ -240,7 +240,7 @@ Measured behaviours that justify choices in the code: the fact, then the consequ
 - Turning on the highlight tool keeps the text selected but does nothing with it. → `ribbon.js` then asks for its highlight or its comment ("editingaction").
 - Just after a change of pages, pdf.js gives the focus to a thumbnail, which closes an open menu, and a thumbnail takes the size of its page only when its picture is drawn. → A test waits for both before it clicks in the panel.
 
-### qpdf 12.4.3
+### qpdf 12.4.4
 
 - `--update-from-json` reads a stream's base64 from the file as it is, without JSON escapes. → `TextEditWriter` writes it unescaped (.NET escapes `+` by default).
 - `--overlay` turns the page into two forms, `/Fx0` (the page) and `/Fx1` (the overlay), with the page's resources in the first. → F24 takes the resources from there.

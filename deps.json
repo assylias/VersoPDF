@@ -6,13 +6,13 @@
     "languages": ["en-US"]
   },
   "qpdf": {
-    "version": "12.4.3",
-    "url": "https://github.com/qpdf/qpdf/releases/download/v12.4.3/qpdf-12.4.3-msvc64.zip",
-    "sha256": "ca71e0cf021ba87613d791ac4c5ce735c10b6e21aee3ed1dae40a87f48cb7e30",
-    "zipDir": "qpdf-12.4.3-msvc64/bin",
+    "version": "12.4.4",
+    "url": "https://github.com/qpdf/qpdf/releases/download/v12.4.4/qpdf-12.4.4-msvc64.zip",
+    "sha256": "1923ff288877af3ed67dcf3cfa2ef17eebb7e7b230f6775beeb2aa85dbd6cdad",
+    "zipDir": "qpdf-12.4.4-msvc64/bin",
     "files": {
-      "qpdf.exe": "7426cec9dcbbe47d828205c0ef8d2c67596e8dd52cf6295125cf627f94c98766",
-      "qpdf30.dll": "cbddc7c6535c196424165a4f33c1a89c104eb90d77911b8cfbb6ab46d36077e4",
+      "qpdf.exe": "0e55f6c92032a4619b7018100142f930d8beaa37594527a09f9cc4875834e3de",
+      "qpdf30.dll": "9f23116d9369736490ae1aa8523935e1147ad80cff8b6e223fd86801af78b0ef",
       "concrt140.dll": "8efda0374a4b4df975feeefbea3d86cafdd36802a0144c3d261295bd268071c7",
       "msvcp140.dll": "59d325227321d52b9a523ea401ce6787a5d59f78229a0ff3a6f124e5d3445685",
       "msvcp140_1.dll": "1c6522f4d005539109aa040f063659704bfda94a224142f50942573cfbcf7ec9",
