@@ -1,5 +1,8 @@
 VersoPDF
-Copyright 2026 Assylias
+Copyright 2026 Assylias and RAM AI
 
 This product is licensed under the Apache License, Version 2.0 (see LICENSE).
 Its build downloads and its package ships third-party components under their own licenses; see "Third-party components" in README.md.
+The package holds their license and notice texts in licenses/ and web/pdfjs/.
+
+This software is based in part on the work of the Independent JPEG Group (libjpeg-turbo, inside qpdf).

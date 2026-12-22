@@ -61,12 +61,14 @@ The default folder is `%USERPROFILE%\Apps\VersoPDF`. Installing needs no adminis
 | Component | Use | License |
 |---|---|---|
 | [pdf.js](https://github.com/mozilla/pdf.js) | viewer and editor, shipped | Apache-2.0 |
-| [qpdf](https://github.com/qpdf/qpdf) | rewriting saved documents, flattening, page operations, shipped (with the Microsoft C++ runtime DLLs of its release) | Apache-2.0 |
+| [qpdf](https://github.com/qpdf/qpdf) | rewriting saved documents, flattening, page operations, shipped (with the Microsoft C++ runtime DLLs of its release; OpenSSL, libjpeg-turbo and zlib are built into its DLL) | Apache-2.0 (OpenSSL: Apache-2.0; libjpeg-turbo: IJG and BSD-3-Clause; zlib: Zlib) |
 | [Microsoft.Web.WebView2](https://www.nuget.org/packages/Microsoft.Web.WebView2) | browser control, shipped | Microsoft license (see the package) |
 | [.NET runtime](https://github.com/dotnet/runtime) | shipped (self-contained) | MIT |
 | [MuPDF](https://mupdf.com) `mutool` | test oracle only, never shipped | AGPL-3.0 |
 | [xUnit](https://xunit.net), [Playwright for .NET](https://github.com/microsoft/playwright-dotnet) | tests only | Apache-2.0, MIT |
 
+The package holds the license texts of the shipped components in `licenses` and `web/pdfjs`.
+
 ## License
 
-[Apache License 2.0](LICENSE).
+Copyright 2026 Assylias and RAM AI. [Apache License 2.0](LICENSE).

@@ -146,6 +146,7 @@ public static partial class Strings
     public static string AboutPdfjs => Get();
     public static string AboutRuntime => Get();
     public static string AboutWebView2 => Get();
+    public static string AboutLicense => Get();
     public static string AboutUnavailable => Get();
     public static string SignatureDefaultTag => Get();
     public static string SignatureRenameTitle => Get();

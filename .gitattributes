@@ -1,3 +1,5 @@
 # The fixtures are plain-text PDFs: a line-ending conversion on checkout (core.autocrlf, Git for Windows default)
 # shifts their byte offsets, and qpdf then has to repair them (exit 3).
 *.pdf binary
+# License texts of the shipped components, byte for byte as published.
+licenses/** -text

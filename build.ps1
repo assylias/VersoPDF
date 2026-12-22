@@ -191,7 +191,35 @@ function Invoke-Publish {
     # Case-insensitive: the project folder is $Slug.TestMode, the assembly $Product.TestMode.
     if ((Get-Content (Join-Path $app "$Product.deps.json") -Raw).IndexOf("$Product.TestMode", [StringComparison]::OrdinalIgnoreCase) -ge 0) { throw "$Product.deps.json mentions $Product.TestMode" }
     Assert-ShippedSignatures
+    Assert-ShippedLicenses
     Write-Host "Published to artifacts/app"
+}
+
+# D3: the license and notice texts of VersoPDF and of every shipped component. qpdf\: also what qpdf30.dll has built in (ARCHITECTURE.md).
+$LicenseFiles = @(
+    'LICENSE'
+    'NOTICE'
+    'licenses/dotnet/LICENSE.TXT'
+    'licenses/dotnet/THIRD-PARTY-NOTICES.TXT'
+    'licenses/qpdf/LICENSE.txt'
+    'licenses/qpdf/NOTICE.md'
+    'licenses/qpdf/libjpeg-turbo-LICENSE.md'
+    'licenses/qpdf/libjpeg-turbo-README.ijg'
+    'licenses/qpdf/openssl-LICENSE.txt'
+    'licenses/qpdf/zlib-LICENSE.txt'
+    'licenses/webview2/LICENSE.txt'
+    'licenses/webview2/NOTICE.txt'
+    'licenses/windowsdesktop/LICENSE'
+    'web/pdfjs/LICENSE'
+)
+
+function Assert-ShippedLicenses {
+    $app = Join-Path $Artifacts 'app'
+    $bad = @($LicenseFiles | Where-Object {
+        $f = Join-Path $app $_
+        -not (Test-Path -LiteralPath $f -PathType Leaf) -or (Get-Item -LiteralPath $f).Length -eq 0
+    })
+    if ($bad.Count -gt 0) { throw "license files missing or empty in artifacts/app: $($bad -join ', ')" }
 }
 
 # Every shipped Microsoft binary must carry a valid Microsoft Authenticode signature. Not checked: the product exe and dll (ours, unsigned) and qpdf\ (hash-pinned by deps.json).

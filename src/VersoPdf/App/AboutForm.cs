@@ -5,7 +5,7 @@ using VersoPdf.Theme;
 
 namespace VersoPdf.App;
 
-// F22: product, version, build, folder and component versions; Copy and OK (Esc closes). Built on click only.
+// F22: product, version, build, folder and component versions, copyright and license; Copy and OK (Esc closes). Built on click only.
 public sealed class AboutForm : GraphiteDialog
 {
     public AboutForm(AboutInfo info, Action<string>? copyText = null)
@@ -30,6 +30,14 @@ public sealed class AboutForm : GraphiteDialog
         layout.Controls.Add(new Label
         {
             Text = string.Join(Environment.NewLine, info.Details),
+            AutoSize = true,
+            MaximumSize = new Size(maxWidth, 0),
+            UseMnemonic = false,
+            Margin = new Padding(3, 3, 3, 12),
+        });
+        layout.Controls.Add(new Label
+        {
+            Text = AboutInfo.Legal,
             AutoSize = true,
             MaximumSize = new Size(maxWidth, 0),
             UseMnemonic = false,

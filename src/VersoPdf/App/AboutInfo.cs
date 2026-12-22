@@ -45,6 +45,10 @@ public sealed record AboutInfo(string Version, string? Commit, bool Dirty, strin
         Strings.Format(Strings.AboutWebView2, WebView2 ?? Strings.AboutUnavailable),
     ];
 
+    // The copyright holders (NOTICE) and the license. Not in Text: a bug report has no use for them.
+    public static string Legal => string.Join(Environment.NewLine,
+        [typeof(AboutInfo).Assembly.GetCustomAttribute<AssemblyCopyrightAttribute>()?.Copyright ?? "", Strings.AboutLicense]);
+
     // Plain text for the clipboard and bug reports.
     public string Text => string.Join(Environment.NewLine, [Heading, .. Details]);
 }

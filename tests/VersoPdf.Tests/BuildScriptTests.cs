@@ -238,4 +238,49 @@ public sealed class BuildScriptTests : IDisposable
         using var z = ZipFile.OpenRead(zip);
         Assert.Contains(z.Entries, e => e.FullName == "VersoPDF.exe");
     }
+
+    static readonly string[] LicenseFiles =
+    [
+        "LICENSE",
+        "NOTICE",
+        "licenses/dotnet/LICENSE.TXT",
+        "licenses/dotnet/THIRD-PARTY-NOTICES.TXT",
+        "licenses/qpdf/LICENSE.txt",
+        "licenses/qpdf/NOTICE.md",
+        "licenses/qpdf/libjpeg-turbo-LICENSE.md",
+        "licenses/qpdf/libjpeg-turbo-README.ijg",
+        "licenses/qpdf/openssl-LICENSE.txt",
+        "licenses/qpdf/zlib-LICENSE.txt",
+        "licenses/webview2/LICENSE.txt",
+        "licenses/webview2/NOTICE.txt",
+        "licenses/windowsdesktop/LICENSE",
+        "web/pdfjs/LICENSE",
+    ];
+
+    // The check of Invoke-Publish on a published folder without one of the files, or with that file empty.
+    Run RunLicenseCheck(string? missing, string? empty = null)
+    {
+        foreach (var f in LicenseFiles.Where(f => f != missing))
+            Write(Path.Combine(Artifacts, "app", f.Replace('/', Path.DirectorySeparatorChar)), f == empty ? "" : "text");
+        return RunBuild(DepsJson("12.4.3", "exe", "dll"), "Assert-ShippedLicenses\n'CHECK DONE'");
+    }
+
+    [Trait("Req", "D3")]
+    [Fact] // U-D3-01: a published folder with the license of VersoPDF and of every shipped component is accepted
+    public void U_D3_01_a_published_folder_with_every_license_file_is_accepted()
+    {
+        var r = RunLicenseCheck(missing: null);
+        Assert.True(r.ExitCode == 0, r.Output);
+        Assert.Contains("CHECK DONE", r.Output, StringComparison.Ordinal);
+    }
+
+    [Trait("Req", "D3")]
+    [Fact] // U-D3-02: one missing or empty license file stops the publication, and the message names it
+    public void U_D3_02_a_missing_or_empty_license_file_is_refused_by_name()
+    {
+        var r = RunLicenseCheck(missing: "licenses/qpdf/NOTICE.md", empty: "NOTICE");
+        Assert.Equal(1, r.ExitCode);
+        Assert.Contains("license files missing or empty in artifacts/app: NOTICE, licenses/qpdf/NOTICE.md", r.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("CHECK DONE", r.Output, StringComparison.Ordinal);
+    }
 }

@@ -411,6 +411,9 @@
   <data name="AboutWebView2" xml:space="preserve">
     <value>WebView2 runtime: {0}</value>
   </data>
+  <data name="AboutLicense" xml:space="preserve">
+    <value>Licensed under the Apache License 2.0</value>
+  </data>
   <data name="AboutUnavailable" xml:space="preserve">
     <value>not started yet</value>
   </data>

@@ -10,6 +10,8 @@
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationVisualStyles>true</ApplicationVisualStyles>
     <Version>0.8.0</Version>
+    <!-- The holders and year of NOTICE (checked by a test); shown in the About box (F22) and the file properties of the exe. -->
+    <Copyright>© 2026 Assylias and RAM AI</Copyright>
     <!-- Restored for the published runtime too: the lock file is the same for build and publish. -->
     <RuntimeIdentifiers>win-x64</RuntimeIdentifiers>
     <!-- DOTNET_STARTUP_HOOKS must not inject code into the reader. -->
@@ -29,7 +31,7 @@
     <InternalsVisibleTo Include="VersoPdf.IntegrationTests" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Microsoft.Web.WebView2" />
+    <PackageReference Include="Microsoft.Web.WebView2" GeneratePathProperty="true" />
   </ItemGroup>
   <ItemGroup>
     <None Include="bridge\bridge.js" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
@@ -37,4 +39,28 @@
     <None Include="bridge\redact.js" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Include="bridge\ribbon.js" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
   </ItemGroup>
+  <!-- D3: the license texts, taken from the very packages that are published for WebView2 and .NET. A missing file fails the publication. -->
+  <Target Name="VersoPublishLicenses" AfterTargets="ComputeResolvedFilesToPublishList" DependsOnTargets="ResolveRuntimePackAssets">
+    <PropertyGroup>
+      <_VersoDotnetPack>@(ResolvedRuntimePack->WithMetadataValue('FrameworkName', 'Microsoft.NETCore.App')->'%(PackageDirectory)')</_VersoDotnetPack>
+      <_VersoDesktopPack>@(ResolvedRuntimePack->WithMetadataValue('FrameworkName', 'Microsoft.WindowsDesktop.App')->'%(PackageDirectory)')</_VersoDesktopPack>
+    </PropertyGroup>
+    <ItemGroup>
+      <_VersoLicense Include="$(VersoRepoRoot)LICENSE" RelativePath="LICENSE" />
+      <_VersoLicense Include="$(VersoRepoRoot)NOTICE" RelativePath="NOTICE" />
+      <_VersoQpdfLicense Include="$(VersoRepoRoot)licenses\qpdf\*" />
+      <_VersoLicense Include="@(_VersoQpdfLicense)" RelativePath="licenses\qpdf\%(Filename)%(Extension)" />
+      <_VersoLicense Include="$(PkgMicrosoft_Web_WebView2)\LICENSE.txt" RelativePath="licenses\webview2\LICENSE.txt" />
+      <_VersoLicense Include="$(PkgMicrosoft_Web_WebView2)\NOTICE.txt" RelativePath="licenses\webview2\NOTICE.txt" />
+    </ItemGroup>
+    <!-- The .NET runtime packs exist only in a self-contained publication. -->
+    <ItemGroup Condition="'$(SelfContained)' == 'true'">
+      <_VersoLicense Include="$(_VersoDotnetPack)\LICENSE.TXT" RelativePath="licenses\dotnet\LICENSE.TXT" />
+      <_VersoLicense Include="$(_VersoDotnetPack)\THIRD-PARTY-NOTICES.TXT" RelativePath="licenses\dotnet\THIRD-PARTY-NOTICES.TXT" />
+      <_VersoLicense Include="$(_VersoDesktopPack)\LICENSE" RelativePath="licenses\windowsdesktop\LICENSE" />
+    </ItemGroup>
+    <ItemGroup>
+      <ResolvedFileToPublish Include="@(_VersoLicense)" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
 </Project>

@@ -10,7 +10,7 @@ VersoPDF is a PDF reader for Windows 11: pdf.js in WebView2 for display and edit
 
 ## Tests
 
-- Tests assert requirements, identified by IDs (`F1`–`F32`, `S1`–`S7`, `D1`, `D2`): a `[Trait("Req", "…")]` attribute and a test ID such as `E-F5-19` in the name and the comment.
+- Tests assert requirements, identified by IDs (`F1`–`F32`, `S1`–`S7`, `D1`–`D3`): a `[Trait("Req", "…")]` attribute and a test ID such as `E-F5-19` in the name and the comment.
 - **Rule #1: never modify, rewrite, weaken or delete an existing test.** This covers its assertions, its scope, the setup and the shared fakes and helpers that decide what it checks, and its skip conditions. A regression hidden by an edited test is the worst outcome. There are only two exceptions, and the maintainer approves each one before the change:
   - The desired behaviour changed. Present the old and the new behaviour, the pros and cons of each, and the reason for the option you recommend.
   - The code was refactored. Show that the behaviour did not change.

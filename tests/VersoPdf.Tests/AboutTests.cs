@@ -239,4 +239,32 @@ public class AboutFormTests
         });
         Assert.Equal([info.Text], received);
     }
+
+    // The holders named in NOTICE, the text that every redistribution carries.
+    static string NoticeHolders()
+    {
+        var line = Assert.Single(File.ReadAllLines(RepoPaths.Combine("NOTICE")), l => l.StartsWith("Copyright ", StringComparison.Ordinal));
+        return line["Copyright ".Length..];
+    }
+
+    [Trait("Req", "F22")]
+    [Fact] // U-F22-13: the dialog names the copyright holders and the license, apart from the lines that Copy puts in a bug report
+    public void U_F22_13_the_dialog_shows_the_copyright_holders_and_the_license()
+    {
+        var labels = GraphiteRendererTests.Sta(() =>
+        {
+            using var form = new AboutForm(Sample());
+            _ = form.Handle;
+            return All(form).OfType<Label>().Select(l => l.Text).ToList();
+        });
+        var label = Assert.Single(labels, t => t.Contains('©', StringComparison.Ordinal));
+        Assert.Contains("Assylias and RAM AI", label, StringComparison.Ordinal);
+        Assert.Contains("Apache License 2.0", label, StringComparison.Ordinal);
+        Assert.DoesNotContain("©", Sample().Text, StringComparison.Ordinal);
+    }
+
+    [Trait("Req", "F22")]
+    [Fact] // U-F22-14: the copyright of the assembly (also the file properties of the exe) names the same holders and year as NOTICE
+    public void U_F22_14_the_assembly_copyright_is_the_one_of_the_notice_file() =>
+        Assert.Equal("© " + NoticeHolders(), typeof(AboutForm).Assembly.GetCustomAttribute<AssemblyCopyrightAttribute>()?.Copyright);
 }
