@@ -54,7 +54,7 @@ Before contributing, by hand or with a coding agent, read [AGENTS.md](AGENTS.md)
 ./update.ps1 VersoPDF-<version>.zip -Sha256 <hash printed by package> [-Target <folder>]
 ```
 
-The default folder is `%USERPROFILE%\Apps\VersoPDF`. Installing needs no administrator rights and makes no registry change. The previous version is kept in `<folder>.previous`. To make VersoPDF the PDF reader, use **Tools > Register as PDF reader** (per user, HKCU), then choose it in Windows Settings > Default apps.
+The default folder is `%USERPROFILE%\Apps\VersoPDF`. Installing needs no administrator rights and makes no registry change. An update deletes the old version once the new one is in place, and puts it back if anything fails before that; to return to an earlier version, check out its commit, run `./build.ps1 package` and install that zip. To make VersoPDF the PDF reader, use **Tools > Register as PDF reader** (per user, HKCU), then choose it in Windows Settings > Default apps.
 
 ## Third-party components
 

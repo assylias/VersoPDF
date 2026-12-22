@@ -1,7 +1,8 @@
 # Installs or updates the app from a release zip. Standalone: copy this script next to the zip on any PC. No registry change, no administrator rights.
 # Usage: ./update.ps1 <VersoPDF-x.y.z.zip> -Sha256 <hex printed by build.ps1 package> [-Target <folder>] [-NoShortcut]   (default: ~/Apps/<product name>)
 # -SkipHashCheck instead of -Sha256 installs an unchecked zip (warning). Only a folder holding an installation of the app is ever replaced.
-# The previous version is kept in <folder>.previous (one level): to roll back, close the app and swap the two folders.
+# The old version is deleted once the new one is in place (any failure before that puts it back). To return to an earlier version, rebuild it
+# from git (./build.ps1 package on its commit) and install that zip with this script.
 # -NoShortcut leaves the Start menu as it is (otherwise its per-user shortcut is rewritten to point at the target).
 param(
     [Parameter(Mandatory = $true, Position = 0)][string]$Zip,
@@ -22,6 +23,7 @@ $Target = [IO.Path]::GetFullPath($Target)
 # which every check and derived path below relies on.
 if ($Target.TrimEnd('\', '/') -eq ([IO.Path]::GetPathRoot($Target)).TrimEnd('\', '/')) { throw "refused: $Target is a drive root" }
 $Target = $Target.TrimEnd('\', '/')
+# Where earlier releases of this script kept the version before: still checked like the target, and deleted by a successful update.
 $previous = "$Target.previous"
 # The user's data (settings, signatures, logs), under the current and the legacy name, is never a target.
 $dataFolders = foreach ($base in [Environment]::GetFolderPath('ApplicationData'), [Environment]::GetFolderPath('LocalApplicationData')) {
@@ -55,7 +57,7 @@ if ($Sha256) { if ($actual -ne $Sha256.Trim().ToLowerInvariant()) { throw "SHA-2
 elseif ($SkipHashCheck) { Write-Warning "-SkipHashCheck: the zip is not checked against the one build.ps1 package printed (SHA-256 $actual)" }
 else { throw "-Sha256 is required (the value printed by ./build.ps1 package); -SkipHashCheck installs without checking" }
 
-# Both folders are renamed: the app running from either one stops the update before any change.
+# Both folders are renamed, then deleted: the app running from either one stops the update before any change.
 foreach ($dir in $Target, $previous) {
     $running = @(Get-CimInstance Win32_Process -Filter "Name='$Product.exe'" | Where-Object { $_.ExecutablePath -and $_.ExecutablePath.StartsWith("$dir\", [StringComparison]::OrdinalIgnoreCase) })
     if ($running.Count -gt 0) { throw "$Product is running from $dir (process $($running.ProcessId -join ', ')): close it, then run update.ps1 again. Nothing was changed." }
@@ -79,41 +81,39 @@ try {
     if (-not (Test-Path -LiteralPath (Join-Path $staging "$Product.exe"))) { throw "not a $Product package: no $Product.exe at the root of $Zip" }
     if (Get-ChildItem -LiteralPath $staging -Recurse -Filter "$Product.TestMode*") { throw "refused: $Zip contains the test-mode assembly" }
     Get-ChildItem -LiteralPath $staging -Recurse -File | Unblock-File  # otherwise SmartScreen may block the downloaded exe
-    # The swap is three directory renames, each atomic ([IO.Directory]::Move; Move-Item would fall back to moving file by file
-    # when one file is in use, splitting the installation). The old .previous is only set aside, and deleted after success.
-    $oldPrevious = $null
-    $targetMoved = $false
+    # The swap is made of directory renames, each atomic ([IO.Directory]::Move; Move-Item would fall back to moving file by file
+    # when one file is in use, splitting the installation). The old folders are only set aside, and deleted after success.
+    $setAside = New-Object System.Collections.Stack
     try {
-        if ((Test-Path -LiteralPath $Target) -and (Test-Path -LiteralPath $previous)) {
+        foreach ($dir in $previous, $Target) {
+            if (-not (Test-Path -LiteralPath $dir)) { continue }
+            $aside = "$dir-old-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
+            [IO.Directory]::Move($dir, $aside)
             # Recorded only once moved: the rollback must never move back a folder that was not moved.
-            $aside = "$Target.previous-old-$([guid]::NewGuid().ToString('N').Substring(0, 8))"
-            [IO.Directory]::Move($previous, $aside)
-            $oldPrevious = $aside
-        }
-        if (Test-Path -LiteralPath $Target) {
-            [IO.Directory]::Move($Target, $previous)
-            $targetMoved = $true
+            $setAside.Push([pscustomobject]@{ Original = $dir; Aside = $aside })
         }
         [IO.Directory]::Move($staging, $Target)
     }
     catch {
         $failure = $_
         try {
-            if ($targetMoved) { [IO.Directory]::Move($previous, $Target) }
-            if ($oldPrevious) { [IO.Directory]::Move($oldPrevious, $previous) }
+            while ($setAside.Count -gt 0) {
+                [IO.Directory]::Move($setAside.Peek().Aside, $setAside.Peek().Original)
+                [void]$setAside.Pop()
+            }
         }
-        catch { throw "update failed ($($failure.Exception.Message)) and could not be undone ($($_.Exception.Message)): the installed version is in $(if ($targetMoved) { $previous } else { $Target }), the version before it in $(if ($oldPrevious) { $oldPrevious } else { $previous })" }
+        catch { throw "update failed ($($failure.Exception.Message)) and could not be undone ($($_.Exception.Message)): $(@($setAside | ForEach-Object { "$($_.Original) is now in $($_.Aside)" }) -join ', ')" }
         throw "update failed, nothing was changed (is $Product running, or a file of $Target or $previous open?): $($failure.Exception.Message)"
     }
 }
 finally { if (Test-Path -LiteralPath $staging) { Remove-Item -LiteralPath $staging -Recurse -Force } }
-if ($oldPrevious) {
-    try { Remove-Item -LiteralPath $oldPrevious -Recurse -Force }
-    catch { Write-Warning "the version before the previous one could not be deleted ($($_.Exception.Message)): delete $oldPrevious yourself" }
+# The new version is in place: a folder that cannot be deleted (a file in use) is a warning, not a failure.
+foreach ($old in $setAside) {
+    try { Remove-Item -LiteralPath $old.Aside -Recurse -Force }
+    catch { Write-Warning "the new version is installed, but the old one could not be deleted ($($_.Exception.Message)): delete $($old.Aside) yourself" }
 }
 
 Write-Host "Installed $(Split-Path $Zip -Leaf) in $Target"
-if (Test-Path -LiteralPath $previous) { Write-Host "Previous version kept in $previous" }
 Write-Host "Files unblocked: $(@(Get-ChildItem -LiteralPath $Target -Recurse -File).Count). No registry change."
 # Start menu shortcut (per user): makes the app searchable and pinnable to Start/taskbar. Rewritten each time, so it follows -Target.
 # A convenience: the installation has succeeded, so a failure here (COM server blocked by policy, folder denied) is a warning.

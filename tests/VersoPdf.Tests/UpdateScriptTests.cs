@@ -1,6 +1,8 @@
 using System.Diagnostics;
 using System.IO.Compression;
+using System.Security.AccessControl;
 using System.Security.Cryptography;
+using System.Security.Principal;
 using System.Text;
 using Xunit;
 
@@ -8,7 +10,7 @@ namespace VersoPdf.Tests;
 
 // update.ps1, run with Windows PowerShell 5.1 against folders under the test's own temporary root. The rules come from the
 // script's own contract: it replaces a folder only if it holds an installation of the app, refuses personal and system
-// folders, keeps the previous version next to the target, and creates a per-user Start-menu shortcut.
+// folders, deletes the old version once the new one is in place, and creates a per-user Start-menu shortcut.
 // The Start-menu shortcut is never written: every run defines a New-Object function that stands in for the WScript.Shell
 // COM object (it records the shortcut, or fails as a blocked COM server would). A run that installs and records nothing
 // means the script created the shortcut some other way: the test fails.
@@ -67,7 +69,8 @@ public sealed class UpdateScriptTests : IDisposable
     static string Quote(string s) => "'" + s.Replace("'", "''", StringComparison.Ordinal) + "'";
 
     // blockCom: New-Object -ComObject fails as it does when the COM server is blocked by policy.
-    Run RunScript(string zip, string target, bool blockCom = false)
+    // prelude: PowerShell run before the script, to stand in for one of the commands it calls.
+    Run RunScript(string zip, string target, bool blockCom = false, string prelude = "")
     {
         var record = Quote(ShortcutRecord);
         var shortcut = blockCom
@@ -81,6 +84,7 @@ public sealed class UpdateScriptTests : IDisposable
               + "}\n"
               + "return $shell";
         var command = new StringBuilder()
+            .AppendLine(prelude)
             .AppendLine("function New-Object {")
             .AppendLine("  [CmdletBinding()]")
             .AppendLine("  param([Parameter(Position = 0)][string]$TypeName, [Parameter(Position = 1)][object[]]$ArgumentList, [string]$ComObject, [hashtable]$Property, [switch]$Strict)")
@@ -169,15 +173,15 @@ public sealed class UpdateScriptTests : IDisposable
     }
 
     [Trait("Req", "D1")]
-    [Fact] // U-UPD-03: -Target with a trailing separator updates the installation; the previous version goes next to it, not inside
-    public void U_UPD_03_an_update_with_a_trailing_separator_installs_and_keeps_the_previous_version_next_to_the_target()
+    [Fact] // U-UPD-03: -Target with a trailing separator updates the installation; no old version is left, next to it or inside
+    public void U_UPD_03_an_update_with_a_trailing_separator_installs_and_leaves_no_old_version()
     {
         MakeInstall(Install, "old");
         var r = RunScript(MakeZip("new"), Install + "\\");
         Assert.True(r.ExitCode == 0, r.Output);
         Assert.Equal("new", Read(Install, Product.ExeName));
-        Assert.Equal("old", Read(Previous, Product.ExeName));
-        Assert.False(Directory.Exists(Path.Combine(Install, ".previous")), "the previous version was put inside the target");
+        Assert.False(Directory.Exists(Previous), "the old version was kept in .previous");
+        Assert.False(Directory.Exists(Path.Combine(Install, ".previous")), "the old version was put inside the target");
         Assert.Empty(Directory.GetDirectories(_dir.Path, "inst.new-*"));
         Assert.Empty(Directory.GetDirectories(Install, ".new-*"));
     }
@@ -221,18 +225,18 @@ public sealed class UpdateScriptTests : IDisposable
         Assert.True(r.ExitCode == 0, r.Output);
         Assert.Equal("new", Read(Install, Product.ExeName));
         Assert.Equal("new", Read(Install, "LICENSE"));
-        Assert.Equal("old", Read(Previous, Product.ExeName));
+        Assert.False(Directory.Exists(Previous), "a .previous is left after the update");
     }
 
     [Trait("Req", "D1")]
-    [Fact] // U-UPD-08: the plain case (and a check of this harness): update, previous version kept, shortcut on the new exe
-    public void U_UPD_08_an_update_installs_keeps_the_previous_version_and_points_the_shortcut_at_the_exe()
+    [Fact] // U-UPD-08: the plain case (and a check of this harness): update, no .previous left, shortcut on the new exe
+    public void U_UPD_08_an_update_installs_leaves_no_previous_version_and_points_the_shortcut_at_the_exe()
     {
         MakeInstall(Install, "old");
         var r = RunScript(MakeZip("new"), Install);
         Assert.True(r.ExitCode == 0, r.Output);
         Assert.Equal("new", Read(Install, Product.ExeName));
-        Assert.Equal("old", Read(Previous, Product.ExeName));
+        Assert.False(Directory.Exists(Previous), "the old version was kept in .previous");
         Assert.Equal(Path.Combine(Install, Product.ExeName), File.ReadAllLines(ShortcutRecord)[0]);
     }
 
@@ -311,5 +315,111 @@ public sealed class UpdateScriptTests : IDisposable
         Assert.Equal("current", Read(Install, Product.ExeName));
         AssertNothingChanged("current", "previous");
         Assert.Equal(shortcutBefore, RealShortcutStamp());
+    }
+
+    // Every folder of the installation, under any name: the target, .previous, a staging folder, an old version set aside.
+    string[] InstallFolders() => Directory.GetDirectories(_dir.Path, "inst*");
+
+    [Trait("Req", "D1")]
+    [Fact] // U-UPD-11: after a successful update, the target holds only the new version and the old one is gone, under any name
+    public void U_UPD_11_a_successful_update_deletes_the_old_version()
+    {
+        MakeInstall(Install, "old", "only-in-old.dll");
+        var r = RunScript(MakeZip("new"), Install);
+        Assert.True(r.ExitCode == 0, r.Output);
+        foreach (var f in new[] { Product.ExeName, "a.dll", "z.dll", Path.Combine("web", "viewer.html") })
+            Assert.Equal("new", Read(Install, f));
+        Assert.False(File.Exists(Path.Combine(Install, "only-in-old.dll")), "a file of the old version is left in the target");
+        Assert.Equal([Install], InstallFolders());
+        Assert.DoesNotContain("WARNING", r.Output, StringComparison.Ordinal);
+    }
+
+    [Trait("Req", "D1")]
+    [Theory] // U-UPD-12: when the new version cannot take the target's place, every folder already moved is put back
+    [InlineData(false)]
+    [InlineData(true)] // with the .previous of an earlier release
+    public void U_UPD_12_a_swap_that_fails_after_the_old_version_was_moved_puts_it_back(bool withPrevious)
+    {
+        string[] files = [Product.ExeName, "a.dll", "z.dll", "only-in-current.dll", Path.Combine("web", "viewer.html")];
+        MakeInstall(Install, "current", "only-in-current.dll");
+        if (withPrevious) MakeInstall(Previous, "previous", "only-in-previous.dll");
+        // A file of the extracted version is opened once the script has unblocked it: that folder can no longer be renamed,
+        // so the last rename fails. Delete sharing lets the script remove the extracted folder afterwards.
+        const string HoldStagedFile = """
+            function Unblock-File {
+              process { $_ | Microsoft.PowerShell.Utility\Unblock-File; if ($_.Name -eq 'z.dll') { $file = $_.FullName } }
+              end { $global:held = [IO.File]::Open($file, 'Open', 'Read', 'ReadWrite, Delete'); Write-Host 'TEST: staged file held' }
+            }
+            """;
+        var r = RunScript(MakeZip("new"), Install, prelude: HoldStagedFile);
+        Assert.Contains("TEST: staged file held", r.Output, StringComparison.Ordinal);
+        Assert.NotEqual(0, r.ExitCode);
+        Assert.Contains("nothing was changed", r.Output, StringComparison.Ordinal);
+        foreach (var f in files)
+            Assert.Equal("current", Read(Install, f));
+        if (withPrevious) AssertNothingChanged("current", "previous");
+        Assert.Equal(withPrevious ? [Install, Previous] : [Install], InstallFolders().Order(StringComparer.Ordinal));
+        Assert.False(File.Exists(ShortcutRecord), "a shortcut was written by a failed update");
+    }
+
+    [Trait("Req", "D1")]
+    [Fact] // U-UPD-13: an old version that cannot be deleted does not fail the update: a warning names the leftover folder
+    public void U_UPD_13_an_old_version_that_cannot_be_deleted_is_a_warning_that_names_the_folder()
+    {
+        MakeInstall(Install, "old");
+        // The folder can be renamed but one of its files cannot be deleted, as with a file taken into use after the swap.
+        var user = WindowsIdentity.GetCurrent().User!;
+        var web = new DirectoryInfo(Path.Combine(Install, "web"));
+        var keepChildren = new FileSystemAccessRule(user, FileSystemRights.DeleteSubdirectoriesAndFiles, AccessControlType.Deny);
+        var keepFile = new FileSystemAccessRule(user, FileSystemRights.Delete, AccessControlType.Deny);
+        var webRules = web.GetAccessControl();
+        webRules.AddAccessRule(keepChildren);
+        web.SetAccessControl(webRules);
+        var viewer = new FileInfo(Path.Combine(web.FullName, "viewer.html"));
+        var viewerRules = viewer.GetAccessControl();
+        viewerRules.AddAccessRule(keepFile);
+        viewer.SetAccessControl(viewerRules);
+        try
+        {
+            var r = RunScript(MakeZip("new"), Install);
+            Assert.True(r.ExitCode == 0, r.Output);
+            foreach (var f in new[] { Product.ExeName, "a.dll", "z.dll", Path.Combine("web", "viewer.html") })
+                Assert.Equal("new", Read(Install, f));
+            var leftover = Assert.Single(InstallFolders(), d => d != Install);
+            Assert.NotEqual(Previous, leftover);
+            var warning = Assert.Single(r.Output.Split('\n'), l => l.StartsWith("WARNING", StringComparison.Ordinal));
+            Assert.Contains(leftover, warning, StringComparison.Ordinal);
+            // The leftover does not stop the next update.
+            r = RunScript(MakeZip("newer"), Install);
+            Assert.True(r.ExitCode == 0, r.Output);
+            Assert.Equal("newer", Read(Install, Product.ExeName));
+        }
+        finally
+        {
+            foreach (var file in Directory.GetFiles(_dir.Path, "viewer.html", SearchOption.AllDirectories).Select(f => new FileInfo(f)))
+            {
+                var fileRules = file.GetAccessControl();
+                fileRules.RemoveAccessRuleSpecific(keepFile);
+                file.SetAccessControl(fileRules);
+                var parent = file.Directory!;
+                var parentRules = parent.GetAccessControl();
+                parentRules.RemoveAccessRuleSpecific(keepChildren);
+                parent.SetAccessControl(parentRules);
+            }
+        }
+    }
+
+    [Trait("Req", "D1")]
+    [Theory] // U-UPD-14: the .previous an earlier release left is deleted after a successful update, also when only it is there
+    [InlineData(true)]
+    [InlineData(false)]
+    public void U_UPD_14_the_previous_version_left_by_an_earlier_release_is_deleted_after_success(bool installed)
+    {
+        if (installed) MakeInstall(Install, "old");
+        MakeInstall(Previous, "older", "only-in-previous.dll");
+        var r = RunScript(MakeZip("new"), Install);
+        Assert.True(r.ExitCode == 0, r.Output);
+        Assert.Equal("new", Read(Install, Product.ExeName));
+        Assert.Equal([Install], InstallFolders());
     }
 }
