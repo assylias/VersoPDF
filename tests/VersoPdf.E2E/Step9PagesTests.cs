@@ -382,6 +382,7 @@ public class PagesAvailabilityE2ETests
         var prompts = (await env.App.GetStateAsync()).GetProperty("prompts").GetArrayLength();
 
         await Ribbon.PressAsync(env.App, "text");
+        await env.App.WaitForStateAsync(x => S9.Prompts(x, "saveFirstAnnotate") == 1, "asked to save first"); // no answer: Cancel
         await page.WaitForTimeoutAsync(500);
         Assert.Equal(0, await env.Panel.EditorModeAsync());                                       // the tool did not start
         await env.Panel.FocusFieldAndTypeAsync("X");
@@ -392,7 +393,8 @@ public class PagesAvailabilityE2ETests
         Assert.Equal(0, await env.Panel.StampEditorsAsync());
 
         var s = await env.App.GetStateAsync();
-        Assert.Equal(prompts, s.GetProperty("prompts").GetArrayLength());                         // refused without any box
+        Assert.Equal(prompts + 1, s.GetProperty("prompts").GetArrayLength());                     // the tool press asked once; the field and the drop: no box
+        Assert.Equal(1, S9.Prompts(s, "saveFirstAnnotate"));
         Assert.Equal("pagesUnsaved", S9.Banner(s));
         Assert.False(s.GetProperty("ribbon").GetProperty("items").EnumerateArray().Single(i => i.GetProperty("id").GetString() == "sign").GetProperty("enabled").GetBoolean());
 

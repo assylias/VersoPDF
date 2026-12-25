@@ -38,6 +38,8 @@
 //     stay allowed (the host opens documents)  E-F2-02
 // 10. PDFViewerApplication.page = n: reopen at the last page read (F11; no official option takes a page after load)
 //                                                                      F11_document_reopens_at_the_last_page_read...
+//     eventBus "pagesloaded" and pdfViewer.scrollPageIntoView({pageNumber}): a page shown before every page has its size is
+//     shown again then, unless the user moved the view meanwhile (F21)  E-F21-39, E-F21-42
 // 15. PDFViewerApplication.pdfViewer: scrollMode, isInPresentationMode, isChangingPresentationMode, container, nextPage(),
 //     previousPage(): F17, the wheel turns the page in "page" scroll mode (no option does)  E-PJ-08, E-F17-01
 //     focus(), update(): F3, Ctrl+Home and Ctrl+End (update() records the place a resize zooms back to)  E-F3-01, E-F3-06
@@ -71,9 +73,12 @@
 // 25. F24: #editorModeButtons, the group of annotation tools, gets the "Edit text" button; textedit.js uses the public API
 //     (getPage, getTextContent, render, getDocument), pdfViewer.getPageView(i).viewport/div/pdfPage, pdfViewer.container, the
 //     .textLayer class and page.commonObjs (bold, italic and fallback name of a font)                        E-F24-01
+//     Turned on, the mode turns the annotation tool off: eventBus "switchannotationeditormode" {mode: NONE}  E-F29-34
 // 26. F21 rotation: #viewsManagerStatusActionOptions, the "Manage" menu, gets two items, styled as pdf.js's own (class noIcon) and
 //     enabled with its "Export selected…" (both need a selection only). pdf.js moves through a fixed list of items: the arrow keys,
 //     Home and End are handled here                                     E-PJ-19
+//     Opened with no page ticked, the menu acts on the page shown, ticked while it is open: open when the aria-expanded of
+//     #viewsManagerStatusActionButton is "true" (pdf.js's Menu); the keys that open it are pdf.js's own   E-F21-40
 // 27. F25: #documentProperties, in the "»" menu, gets "Combine files…" before it (classes toolbarButton and labeled, as its own items);
 //     PDFViewerApplication.secondaryToolbar.close() closes the menu     E-PJ-20
 // 28. F26: #documentProperties, in the "»" menu, gets "Password protection…" before it (classes toolbarButton and labeled, as its own
@@ -100,6 +105,7 @@
 //     redo, highlightSelection, commentSelection}, "switchcursortool", "switchscrollmode", "switchspreadmode", "zoomin", "zoomout",
 //     "firstpage", "previouspage", "nextpage", "rotatecw", "rotateccw", "presentationmode", "cursortoolchanged"; details of
 //     "editingstateschanged" (hasSomethingToUndo, hasSomethingToRedo, hasSelectedEditor)   E-PJ-25
+//     F21 pages menu: "contextmenu" on #thumbnailsView .thumbnail[page-number] and its box, PDFViewerApplication.page = n  E-F21-47, E-F21-48
 // 24. F4: the contenteditable of a .freeTextEditor (a free text in edition) inside #viewer, pdf.js's window "resize" listener, and
 //     pdfViewer.update() (draws the visible pages)                      E-F4-05, E-F4-07
 (config => {
@@ -404,7 +410,15 @@
     let savedHash = "", reportedHash = "", savingHash = null;
     // Internal 17: the number of pages shown, copies and deletions included (pagesCount is the document's own count).
     const shownPages = () => app.pdfDocument?.pagesMapper?.pagesNumber ?? app.pagesCount;
-    const goTo = page => { if (page >= 1 && page <= shownPages()) app.page = page; };
+    // pdf.js gives every page the size of the first until "pagesloaded": a page shown before then moves when a page before it has
+    // another size (a turned page), so it is shown again then, unless the user moved the view in between (F21, internal 10). Only
+    // what moves the view counts: a page command pressed meanwhile does not.
+    let sizesKnown = false, shownEarly = null, lastViewMove = -1e9;
+    const goTo = page => {
+      if (page < 1 || page > shownPages()) return;
+      app.page = page;
+      if (!sizesKnown) shownEarly = { page, at: performance.now() };
+    };
 
     // "modified": pdf.js signals only the first change after a save (onSetModified, internal 4), so every
     // change is detected by comparing the hash of the serialized annotations with the last saved one (internal 11).
@@ -598,6 +612,20 @@
     for (const type of ["pointerdown", "keydown", "click", "change", "input", "wheel", "versocommand"])
       document.addEventListener(type, () => {
         if (!synthetic) lastUserInput = performance.now();
+      }, true);
+    // What moves the view (internal 10): the wheel and pointer outside the pages panel's boxes and menu, a thumbnail, the navigation
+    // keys outside a text field, the ribbon's page commands (versocommand detail).
+    const viewKeys = new Set(["PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", " "]);
+    const viewCommands = new Set(["page", "firstPage", "previousPage", "nextPage", "lastPage"]);
+    const movesView = e => {
+      const target = e.target instanceof Element ? e.target : null;
+      if (e.type === "versocommand") return viewCommands.has(e.detail);
+      if (e.type === "keydown") return viewKeys.has(e.key) && !target?.closest("input, textarea, select, [contenteditable], #viewsManager");
+      return !target?.closest("#viewsManagerStatus, #viewsManager input[type=checkbox]");
+    };
+    for (const type of ["pointerdown", "wheel", "keydown", "versocommand"])
+      document.addEventListener(type, e => {
+        if (!synthetic && movesView(e)) lastViewMove = performance.now();
       }, true);
     const byUser = () => initialized && performance.now() - lastUserInput < 2000;
 
@@ -922,12 +950,19 @@
       e.preventDefault();
       e.stopImmediatePropagation();
     };
+    // F21: refused for changes not saved after a click (the ribbon's commands included), the host also offers to save them first
+    // (saveFirst); never for a drag or a key.
+    let clicked = false;
+    const blocked = reason => {
+      post({ type: "pagesBlocked", reason });
+      if (clicked && reason === "unsaved") post({ type: "saveFirst", action: "pages" });
+    };
     // A gesture that changes pages: level full only, after the signature warning; otherwise refused with its reason (one message).
     const changeAllowed = () => {
       if (!loaded || !policyReceived || busy) return false; // silently: the host's operation or policy comes first
       const [level, reason] = updatePagesTools();
       if (level !== "full") {
-        post({ type: "pagesBlocked", reason });
+        blocked(reason);
         return false;
       }
       if (pagesLocked) {
@@ -941,9 +976,34 @@
       if (!loaded || !policyReceived || busy) return false;
       const [level, reason] = updatePagesTools();
       if (level !== "none") return true;
-      post({ type: "pagesBlocked", reason });
+      blocked(reason);
       return false;
     };
+    // The "Manage" menu opened with no page ticked acts on the page shown, as the ribbon's page commands do (F21, internal 26): that page
+    // is ticked before pdf.js opens the menu, and unticked once the menu has closed, after the item chosen has taken the selection.
+    const manageButton = document.getElementById("viewsManagerStatusActionButton");
+    const manageOpen = () => manageButton?.getAttribute("aria-expanded") === "true";
+    let shownTicked = null;
+    const tickShownPage = () => {
+      if (shownTicked || manageOpen() || checkedPositions().length > 0) return;
+      const box = document.querySelector(`#thumbnailsView .thumbnail[page-number="${app.page}"] > input[type=checkbox]`);
+      box?.click(); // through the guards of a tick (the click listener below)
+      if (box?.checked) shownTicked = box;
+    };
+    if (manageButton) {
+      new MutationObserver(() => {
+        const box = shownTicked;
+        if (!box || manageOpen()) return;
+        shownTicked = null;
+        setTimeout(() => {
+          if (box.isConnected && box.checked) box.click();
+        }, 0);
+      }).observe(manageButton, { attributes: true, attributeFilter: ["aria-expanded"] });
+    }
+    window.addEventListener("keydown", e => {
+      if (e.target !== manageButton || ![" ", "Enter", "ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) return;
+      if (!manageOpen() && checkedPositions().length === 0 && selectAllowed()) tickShownPage();
+    }, true);
     // Keys of the "Manage" menu: every item that can be used, ours included (internal 26).
     window.addEventListener("keydown", e => {
       const menu = e.target instanceof Element ? e.target.closest("#viewsManagerStatusActionOptions") : null;
@@ -965,6 +1025,14 @@
       item.addEventListener("click", ev => ev.stopImmediatePropagation(), { capture: true, once: true });
     };
     window.addEventListener("click", e => {
+      clicked = true;
+      try {
+        pagesClick(e);
+      } finally {
+        clicked = false;
+      }
+    }, true);
+    function pagesClick(e) {
       if (!(e.target instanceof Element)) return;
       const target = e.target;
       // "+": always the host's dialog (never pdf.js's file picker), inserted after the current page.
@@ -1011,8 +1079,9 @@
       // At level none the checkbox stays unchecked and the menu does not open.
       if (target.closest("#viewsManagerStatusActionButton") || target.matches(".thumbnail > input[type=checkbox]")) {
         if (!selectAllowed()) stop(e);
+        else if (target.closest("#viewsManagerStatusActionButton")) tickShownPage();
       }
-    }, true);
+    }
     // Delete, Backspace, Ctrl+X, Ctrl+C on selected thumbnails (pdf.js does nothing without a selection: no message then).
     window.addEventListener("keydown", e => {
       if (!(e.target instanceof Element) || !e.target.closest("#thumbnailsView")) return;
@@ -1051,13 +1120,15 @@
     }
 
     // Annotation tools and form filling while page changes are not saved: refused, the host shows its banner again.
-    const annotateBlocked = e => {
+    // ask: a click on a tool (the ribbon's included): the host also offers to save the page changes first (saveFirst, F21).
+    const annotateBlocked = (e, ask = false) => {
       stop(e);
       if (!policyReceived || busy) return; // no banner for a lock of a few milliseconds or a running operation
       const now = performance.now();
       if (now - lastAnnotateBlocked < 500) return; // one message per gesture (several events make one click)
       lastAnnotateBlocked = now;
       post({ type: "annotateBlocked" });
+      if (ask) post({ type: "saveFirst", action: "annotate" });
     };
     const formField = ".annotationLayer :is(input, textarea, select)";
     // During a page operation of the host, pdf.js's Undo bar (the deletion it would undo is being written) and the editors (no new
@@ -1071,7 +1142,7 @@
       }, true);
     }
     window.addEventListener("click", e => {
-      if (annotateLocked && e.target instanceof Element && e.target.closest(toolButtons)) annotateBlocked(e);
+      if (annotateLocked && e.target instanceof Element && e.target.closest(toolButtons)) annotateBlocked(e, true);
     }, true);
     for (const type of ["pointerdown", "mousedown", "click", "keydown", "focusin"]) {
       window.addEventListener(type, e => {
@@ -1120,6 +1191,11 @@
       bus.on("documentinit", () => {
         initialized = true;
         if (pendingPage) goTo(pendingPage);
+      });
+      bus.on("pagesloaded", () => {
+        sizesKnown = true;
+        if (shownEarly && lastViewMove < shownEarly.at) app.pdfViewer.scrollPageIntoView({ pageNumber: shownEarly.page });
+        shownEarly = null;
       });
       bus.on("documenterror", () => {
         const task = app.pdfLoadingTask;

@@ -164,6 +164,37 @@ public class ManageSignaturesE2ETests
         Assert.Equal(["a", "Bob"], Labels(s));
     }
 
+    // The signature images served to the page, each address once (an address names one file for the whole session).
+    static string[] SignatureAddresses(JsonElement s) => [.. s.GetProperty("servedRequests").EnumerateArray()
+        .Where(r => r.GetProperty("path").GetString()!.StartsWith("/signature/", StringComparison.Ordinal) && r.GetProperty("status").GetInt32() == 200)
+        .Select(r => r.GetProperty("path").GetString()!).Distinct()];
+
+    [Trait("Req", "F19")]
+    [Fact(Timeout = 180_000)] // E-F19-06: "Use" in the dialog ("use <i>") inserts the signature selected there, not the default one
+    public async Task E_F19_06_use_inserts_the_signature_selected_in_the_dialog()
+    {
+        var (app, files) = await OpenAsync("a.png", "a.png", "b.png");
+        using var _f = files;
+        await using var _a = app;
+        await ManageAsync(app, "use 1");
+        var page = await app.GetPageAsync();
+        await page.WaitForSelectorAsync(".stampEditor", new() { State = Microsoft.Playwright.WaitForSelectorState.Attached, Timeout = 20_000 });
+        await app.WaitForStateAsync(x => !S9.Tab(x).GetProperty("inserting").GetBoolean(), "inserted"); // a Sign during an insertion is refused
+        Assert.Equal(1, await StampEditorsAsync(app));
+        Assert.Single(SignatureAddresses(await app.GetStateAsync()));
+        Assert.Equal("a.png", S9.Settings(app.DataRoot)!["defaultSignature"]!.GetValue<string>());
+
+        // Told by the address served: another one than the Sign menu's a (signature:0), the same as its b (signature:1).
+        await app.CommandAsync("signMenu", new { id = "signature:0" });
+        await app.WaitForStateAsync(x => SignatureAddresses(x).Length == 2 && !S9.Tab(x).GetProperty("inserting").GetBoolean(), "a inserted");
+        await app.CommandAsync("signMenu", new { id = "signature:1" });
+        await app.WaitForStateAsync(x => !S9.Tab(x).GetProperty("inserting").GetBoolean(), "b inserted");
+        await page.WaitForFunctionAsync("() => document.querySelectorAll('.stampEditor').length === 3", null, new() { Timeout = 20_000 });
+        var s = await app.GetStateAsync();
+        Assert.Equal(2, SignatureAddresses(s).Length);
+        Assert.Equal(0, S9.Prompts(s, "signatureFailed"));
+    }
+
     [Trait("Req", "F19")]
     [Fact(Timeout = 180_000)] // E-F19-05
     public async Task E_F19_05_the_sign_menu_inserts_the_chosen_signature_ticks_the_default_and_ends_with_add_and_manage()

@@ -9,7 +9,7 @@
     <NeutralLanguage>en</NeutralLanguage>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <ApplicationVisualStyles>true</ApplicationVisualStyles>
-    <Version>0.8.0</Version>
+    <Version>0.8.3</Version>
     <!-- The holders and year of NOTICE (checked by a test); shown in the About box (F22) and the file properties of the exe. -->
     <Copyright>© 2026 Assylias and RAM AI</Copyright>
     <!-- Restored for the published runtime too: the lock file is the same for build and publish. -->

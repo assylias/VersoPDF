@@ -500,6 +500,23 @@ public class RibbonTests
     }
 
     [Trait("Req", "F29")]
+    [Fact(Timeout = 180_000)] // E-F29-34: Edit text turns the annotation tool off: it alone is shown on, and the tool is still off after it (F24)
+    public async Task E_F29_34_edit_text_turns_the_annotation_tool_off()
+    {
+        await using var env = await RibbonEnv.OpenAsync(document: TextPdf.Build());
+        await env.ClickAsync("text");
+        await env.WaitAsync("text", i => i.On);
+        await env.ClickAsync("edit");
+        await env.WaitAsync("edit", i => i.On);
+        await env.WaitAsync("text", i => !i.On);
+        Assert.Equal("edit", Tool(await env.App.GetStateAsync()));
+        await env.ClickAsync("edit");
+        await env.WaitAsync("edit", i => !i.On);
+        await env.WaitAsync("select", i => i.On);
+        Assert.Equal("select", Tool(await env.App.GetStateAsync()));
+    }
+
+    [Trait("Req", "F29")]
     [Fact(Timeout = 180_000)] // E-F29-15
     public async Task E_F29_15_sign_puts_the_signature_on_the_page()
     {

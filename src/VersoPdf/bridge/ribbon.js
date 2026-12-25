@@ -165,6 +165,34 @@
         own.click();
       }
     };
+    // A right click on a thumbnail (or the menu key on one) shows that page and asks the window for its pages menu, the ribbon's page commands
+    // (F21): they then act on that page, or on every page ticked when it is one of them, so a page outside the pages ticked unticks them.
+    // Device pixels in the view; the browser's own menu stays off (S4). The window's menu never sees the page's mouse and keys: a click, the
+    // wheel or Esc in the page closes it.
+    let pagesMenuShown = false;
+    const dismissPagesMenu = () => {
+      if (!pagesMenuShown) return;
+      pagesMenuShown = false;
+      post({ type: "pagesMenuDismiss" });
+    };
+    for (const type of ["pointerdown", "wheel"]) window.addEventListener(type, dismissPagesMenu, true);
+    window.addEventListener("keydown", e => {
+      if (e.key === "Escape") dismissPagesMenu();
+    }, true);
+    window.addEventListener("contextmenu", e => {
+      const thumbnail = e.target instanceof Element ? e.target.closest("#thumbnailsView .thumbnail[page-number]") : null;
+      if (!thumbnail || !loaded) return;
+      e.preventDefault();
+      const page = Number(thumbnail.getAttribute("page-number"));
+      // An untick passes the guards of a tick: refused at level none, it would ask to save first. The ticks then stay: every command is
+      // refused anyway, and says why.
+      if (!boxOf(page)?.checked && document.documentElement.dataset.versoPages !== "none") {
+        for (const box of boxes().filter(b => b.checked)) box.click();
+      }
+      if (app.page !== page) app.page = page;
+      post({ type: "pagesMenu", x: Math.max(0, Math.round(e.clientX * devicePixelRatio)), y: Math.max(0, Math.round(e.clientY * devicePixelRatio)) });
+      pagesMenuShown = true;
+    }, true);
     const showSide = view => {
       const side = app.viewsManager;
       if (!side) return;
@@ -240,7 +268,7 @@
     };
     const run = m => {
       if (!loaded || !Object.hasOwn(commands, m.command)) return;
-      document.dispatchEvent(new Event("versocommand")); // a choice of the user (F11, byUser of bridge.js)
+      document.dispatchEvent(new CustomEvent("versocommand", { detail: m.command })); // a choice of the user (F11, byUser of bridge.js; F21, the page commands move the view)
       Promise.resolve(commands[m.command]({ options: [], ...m })).finally(changed);
     };
     webview.addEventListener("message", e => {

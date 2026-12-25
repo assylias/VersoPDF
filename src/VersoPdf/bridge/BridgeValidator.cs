@@ -28,7 +28,14 @@ public sealed record PagesToolsMessage(string Level, string Reason) : BridgeMess
 public sealed record PagesBlockedMessage(string Reason) : BridgeMessage;
 public sealed record PagesGuardMessage(string Reason) : BridgeMessage;
 public sealed record AnnotateBlockedMessage : BridgeMessage;
+
+// F21: a click refused for changes not saved; action: what waits for the save (pages: a page gesture; annotate: a tool).
+public sealed record SaveFirstMessage(string Action) : BridgeMessage;
 public sealed record InsertRequestMessage(int After) : BridgeMessage;
+// F21: a right click on a thumbnail, where it was (device pixels in the view): the window shows its pages menu.
+public sealed record PagesMenuMessage(int X, int Y) : BridgeMessage;
+// F21: a click, the wheel or Esc in the page: the pages menu closes.
+public sealed record PagesMenuDismissMessage : BridgeMessage;
 public sealed record ExportRequestMessage(int Count) : BridgeMessage;
 // Turns: quarter turns clockwise of the Count selected pages, 1 (right) or 3 (left).
 public sealed record RotateRequestMessage(int Count, int Turns) : BridgeMessage;
@@ -87,6 +94,8 @@ public sealed class BridgeValidator(string origin)
     public const int MaxMessageBytes = 4096;
     public const string PdfjsVersion = "6.5.438";
     public const int MaxPages = 100_000;
+    // A point in the view, device pixels (Win32 coordinates).
+    public const int MaxPoint = 32_767;
     // F27: the picture of a page. An A4 page at 300 dpi is 8.7 million pixels.
     public const int MaxOcrSide = 10_000, MaxOcrPixels = 25_000_000;
     public const int MinSaveSize = 8, MaxSaveSize = 1 << 30;
@@ -179,8 +188,8 @@ public sealed class BridgeValidator(string origin)
                 _count = l.NumPages;
             }, l),
             LastPageMessage or CheckedMessage or ViewStateMessage when !_loaded => BridgeResult.Reject("before loaded"),
-            PagesStateMessage or PagesToolsMessage or PagesBlockedMessage or PagesGuardMessage or AnnotateBlockedMessage
-                or InsertRequestMessage or ExportRequestMessage or RotateRequestMessage or CombineRequestMessage or PasswordRequestMessage or OcrRequestMessage or PagesPolicyAppliedMessage when !_loaded => BridgeResult.Reject("before loaded"),
+            PagesStateMessage or PagesToolsMessage or PagesBlockedMessage or PagesGuardMessage or AnnotateBlockedMessage or SaveFirstMessage or PagesMenuMessage
+                or PagesMenuDismissMessage or InsertRequestMessage or ExportRequestMessage or RotateRequestMessage or CombineRequestMessage or PasswordRequestMessage or OcrRequestMessage or PagesPolicyAppliedMessage when !_loaded => BridgeResult.Reject("before loaded"),
             TextModeRequestMessage or TextPickMessage or TextStateMessage or TextRefusedMessage or TextApplyMessage or TextWrittenMessage or TextVerifiedMessage when !_loaded
                 => BridgeResult.Reject("before loaded"),
             TextPickMessage t when t.Seq <= _textSeq || t.Page > _count => BridgeResult.Reject("text"),
@@ -301,6 +310,9 @@ public sealed class BridgeValidator(string origin)
             "pagesGuard" when Keys(props, "reason") && Str(props["reason"]) is { } guard && s_pagesGuardReasons.Contains(guard, StringComparer.Ordinal)
                 => new PagesGuardMessage(guard),
             "annotateBlocked" when Keys(props) => new AnnotateBlockedMessage(),
+            "saveFirst" when Keys(props, "action") && Str(props["action"]) is "pages" or "annotate" => new SaveFirstMessage(Str(props["action"])!),
+            "pagesMenu" when Keys(props, "x", "y") && Int("x") is >= 0 and <= MaxPoint && Int("y") is >= 0 and <= MaxPoint => new PagesMenuMessage(Int("x"), Int("y")),
+            "pagesMenuDismiss" when Keys(props) => new PagesMenuDismissMessage(),
             "insertRequest" when Keys(props, "after") && Int("after") is >= 1 and <= MaxPages => new InsertRequestMessage(Int("after")),
             "exportRequest" when Keys(props, "count") && Int("count") is >= 1 and <= MaxPages => new ExportRequestMessage(Int("count")),
             "rotateRequest" when Keys(props, "count", "turns") && Int("count") is >= 1 and <= MaxPages && Int("turns") is 1 or 3

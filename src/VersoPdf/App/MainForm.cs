@@ -1173,6 +1173,7 @@ public sealed partial class MainForm : Form
             _shutdownTimer?.Dispose();
             foreach (var t in _tabs) t.Dispose();
             _signMenu.Dispose();
+            _pagesMenu.Dispose();
             _openLock.Dispose();
         }
         base.Dispose(disposing);

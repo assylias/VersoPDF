@@ -405,10 +405,15 @@ public sealed partial class MainForm : IRibbonHost
             index => Ui.Run(() => OpenRecentAsync(paths[index])), Screen.FromControl(this).WorkingArea.Height);
     }
 
-    // Test mode: a menu of the ribbon, not shown, and where it opens (file, sign).
+    // Test mode: a menu of the ribbon, not shown, and where it opens (file, sign; pages: the right click on a thumbnail, F21).
     public (ToolStripDropDown Menu, Control Owner, Point At) RibbonMenu(string id)
     {
         if (id == "file") return (NewFileMenu(), _ribbon.FileMenuOwner, _ribbon.FileMenuAt);
+        if (id == "pages")
+        {
+            FillPagesMenu();
+            return (_pagesMenu, (Control?)Current?.Control ?? this, _pagesMenuAt);
+        }
         FillSignMenu();
         return (_signMenu, _ribbon, _ribbon.SignMenuAt);
     }

@@ -558,6 +558,25 @@ public class TextEditTests
     }
 
     [Trait("Req", "F24")]
+    [Fact(Timeout = 180_000)] // E-F24-31: an annotation not saved: the refusal offers to save it ("Save"); after the save, a click edits the text
+    public async Task E_F24_31_the_refusal_for_an_unsaved_annotation_offers_to_save_it()
+    {
+        using var files = new TempFiles();
+        var (app, page, path) = await TextPdf.OpenAsync(files);
+        await using var _a = app;
+        await Edit.FreeTextAsync(page, "A note");
+        await Edit.WaitDirtyAsync(app, true);
+        await TextPdf.ModeAsync(app);
+        await app.AnswerNextPromptAsync("Continue");
+        await TextPdf.ClickTextAsync(page, "Last line");
+        await app.WaitForStateAsync(s => S9.Prompts(s, "saveFirstText") == 1, "asked");
+        await app.WaitForStateAsync(s => !TextPdf.Tab(s).GetProperty("dirty").GetBoolean() && s.GetProperty("pendingSaves").GetInt32() == 0, "saved");
+        Assert.Single(Qpdf.Annotations(path, "FreeText"));
+        await TextPdf.ClickTextAsync(page, "Last line");
+        await app.WaitForStateAsync(s => TextPdf.Tab(s).GetProperty("textEditing").GetBoolean(), "editing");
+    }
+
+    [Trait("Req", "F24")]
     [Fact(Timeout = 180_000)] // E-F24-09: an annotation not saved would be lost by the reload: the edit waits for a save
     public async Task E_F24_09_an_unsaved_annotation_comes_first()
     {

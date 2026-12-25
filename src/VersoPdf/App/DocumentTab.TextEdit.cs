@@ -151,6 +151,7 @@ public sealed partial class DocumentTab
             case TextRefusedMessage m when TextMode:
                 Log.Write($"tab {Origin}: text edit refused ({m.Reason})");
                 ShowTextNotice(m.Reason);
+                if (m.Reason == "unsaved") SaveFirstRequested?.Invoke(this, "text"); // the notice stays if the user does not save
                 if (m.Reason != "font") EndTextCommit(false); // "font" only says that another font is used
                 break;
             case TextApplyMessage m when TextMode:

@@ -213,12 +213,15 @@ public sealed class GraphiteRenderer : ToolStripProfessionalRenderer
     // Menu entries: the label in its column, the shortcut (second text of the item) right-aligned in Muted, both where
     // StyleDropDown sized the menu for them (not where the base layout puts them). Disabled text in Muted: the base class
     // would use a system grey.
+    // The Tag of a menu entry refused now, whose click says why (a page command of F21): drawn as disabled, still clickable.
+    public static readonly object DimmedItem = new();
+
     protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
     {
         ArgumentNullException.ThrowIfNull(e);
         var item = e.Item;
         var shortcut = item is ToolStripMenuItem menuItem && !string.IsNullOrEmpty(menuItem.ShortcutKeyDisplayString) && e.Text == menuItem.ShortcutKeyDisplayString;
-        var color = shortcut || !item.Enabled ? Graphite.Muted : Graphite.BarText;
+        var color = shortcut || !item.Enabled || item.Tag == DimmedItem ? Graphite.Muted : Graphite.BarText;
         if (!IsStyledMenu(item.Owner))
         {
             var plain = e.TextFormat;

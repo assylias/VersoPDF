@@ -251,6 +251,14 @@ public sealed partial class DocumentTab : IDisposable
     public bool PagesChangesUnsaved => PagesAltered || WorkingCopy is not null;
     // The signature question is open (one at a time per tab).
     public bool GuardAsking { get; set; }
+    // F21: an action was refused for changes not saved (pages, annotate; text: F24): the window offers to save them first.
+    public event EventHandler<string>? SaveFirstRequested;
+    // The save-first question is open (one at a time per tab).
+    public bool SaveFirstAsking { get; set; }
+    // F21: a right click on a thumbnail, where it was in the view (device pixels): the window shows its pages menu.
+    public event EventHandler<Point>? PagesMenuRequested;
+    // F21: a click, the wheel or Esc in the page: the pages menu closes.
+    public event EventHandler? PagesMenuDismissed;
     // Banner buttons (set by the window): Save, Undo page changes, Flatten and save as.
     public Action? SaveRequested { get; set; }
     public Action? UndoPageChangesRequested { get; set; }
@@ -707,6 +715,19 @@ public sealed partial class DocumentTab : IDisposable
 
     // The page applied the last pagesPolicy sent since it loaded (test mode: pagesPolicyApplied).
     public bool PagesPolicyApplied => _policyApplied > 0 && _policyApplied == _policySeq;
+
+    // F21: the page takes page and tool commands again: loaded, its policy applied, the annotation check done, nothing left to save
+    // first. False after the timeout or once the tab is gone.
+    public async Task<bool> WaitPagesFreeAsync(TimeSpan timeout)
+    {
+        var until = DateTime.UtcNow + timeout;
+        while (!(State == TabState.Ready && PagesPolicyApplied && !PagesBusy && !PagesChangesUnsaved && PagesTools is { Reason: not ("checking" or "unsaved") }))
+        {
+            if (_disposed || DateTime.UtcNow > until) return false;
+            await Task.Delay(50).ConfigureAwait(true);
+        }
+        return true;
+    }
 
     // A modification reported after the page gave its order (F21, defence in depth).
     public bool ModifiedSinceOrder => Changes.BeginSave() > _orderSeq;
@@ -1476,6 +1497,15 @@ public sealed partial class DocumentTab : IDisposable
                 break;
             case PagesGuardMessage:
                 PagesGuard?.Invoke(this, EventArgs.Empty);
+                break;
+            case SaveFirstMessage m:
+                SaveFirstRequested?.Invoke(this, m.Action);
+                break;
+            case PagesMenuMessage m:
+                PagesMenuRequested?.Invoke(this, new Point(m.X, m.Y));
+                break;
+            case PagesMenuDismissMessage:
+                PagesMenuDismissed?.Invoke(this, EventArgs.Empty);
                 break;
             case AnnotateBlockedMessage:
                 if (PagesChangesUnsaved && s_minorBanners.Contains(Banner)) ShowPagesUnsaved();

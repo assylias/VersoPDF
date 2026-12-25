@@ -16,8 +16,18 @@ public sealed partial class MainForm
 
     OcrWriter OcrText => _ocrWriter ??= new OcrWriter(new QpdfRunner(QpdfExe, QpdfRunner.DefaultTimeout, QpdfRunner.DefaultMemoryLimit), TempRoot);
 
-    // An operation of the tab (F5). A second request while one runs does nothing.
+    // An operation of the tab (F5). A second request while one runs does nothing. Changes not saved: the user may save them first,
+    // then the recognition starts (F21 save-first question).
     void AttachOcr(DocumentTab tab) => tab.OcrRequested += (_, _) => BeginInvoke(() =>
+    {
+        if (!IsOpen(tab) || tab.OcrRunning || tab.SaveFirstAsking) return;
+        if (tab.PagesTools?.Reason != "password" && (tab.Changes.Dirty || tab.PagesAltered))
+            AskSaveFirst(tab, "saveFirstOcr", Strings.Format(Strings.SaveFirstOcr, DisplayText.Sanitize(tab.Title)), () => StartOcr(tab));
+        else
+            StartOcr(tab);
+    });
+
+    void StartOcr(DocumentTab tab)
     {
         if (!IsOpen(tab) || tab.OcrRunning) return;
         var cancellation = tab.BeginOcr();
@@ -32,7 +42,7 @@ public sealed partial class MainForm
                 tab.EndOcr();
             }
         });
-    });
+    }
 
     async Task<bool> RecogniseAsync(DocumentTab tab, CancellationToken cancellation)
     {

@@ -19,8 +19,23 @@ public sealed partial class DocumentTab
     public event EventHandler? PageFocused;
 
     // value: a page, a percentage, a mode...; options: the options of a tool as pdf.js numbers them.
-    public void RunInPage(string command, int value = 0, object? option = null, IReadOnlyList<object[]>? options = null) =>
+    public void RunInPage(string command, int value = 0, object? option = null, IReadOnlyList<object[]>? options = null)
+    {
+        _lastCommand = (() => RunInPage(command, value, option, options), command, DateTime.UtcNow);
         Post(new { v = 1, type = "ribbon", command, value, option, options = options ?? [] });
+    }
+
+    (Action Run, string Command, DateTime At)? _lastCommand;
+
+    // F21: the command of the ribbon sent last, when it is one of commands and was sent within the last 2 s (the one a refusal answers),
+    // to send again after a save; taken once.
+    public Action? TakeRecentCommand(IReadOnlyCollection<string> commands)
+    {
+        ArgumentNullException.ThrowIfNull(commands);
+        var last = _lastCommand;
+        _lastCommand = null;
+        return last is { } l && commands.Contains(l.Command) && DateTime.UtcNow - l.At < TimeSpan.FromSeconds(2) ? l.Run : null;
+    }
 
     // For what a page may do only after a click of the user (a file picker, full screen): evaluated as one. The command is one of ours.
     public async Task RunInPageAsClickAsync(string command)

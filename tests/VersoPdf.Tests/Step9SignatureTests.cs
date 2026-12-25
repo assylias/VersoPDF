@@ -509,6 +509,25 @@ public sealed class SignatureManagerTests : IDisposable
     }
 
     [Trait("Req", "F19")]
+    [Fact] // U-F19-06: "Use" chooses a signature only while one can be inserted, and only one that is still there
+    public void U_F19_06_use_chooses_a_signature_only_when_signing_is_possible()
+    {
+        Seed("a.png", "b.png");
+        var allowed = false;
+        var manager = new SignatureManager(_store, _settings, _prompt, canUse: () => allowed);
+        manager.Refresh();
+        Assert.False(manager.Use(Id("b.png")));
+        Assert.Null(manager.Chosen);
+
+        allowed = true;
+        Assert.False(manager.Use("0123456789abcdef"));
+        Assert.Null(manager.Chosen);
+        Assert.True(manager.Use(Id("b.png")));
+        Assert.Equal(Id("b.png"), manager.Chosen);
+        Assert.False(_manager.CanUse); // a caller that gives no canUse: never
+    }
+
+    [Trait("Req", "F19")]
     [Fact] // U-F19-05: a name used by another signature is refused with the same kind
     public void U_F19_05_a_taken_name_shows_signatureNameInvalid()
     {

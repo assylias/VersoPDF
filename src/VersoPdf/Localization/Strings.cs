@@ -284,6 +284,12 @@ public static partial class Strings
     public static string SignatureDefaultName => Get();
     public static string SignatureSaveFailed => Get();
     public static string ButtonCreate => Get();
+    public static string ButtonUse => Get();
+    public static string ButtonSaveAndContinue => Get();
+    public static string SaveFirstPages => Get();
+    public static string SaveFirstAnnotate => Get();
+    public static string SaveFirstText => Get();
+    public static string SaveFirstOcr => Get();
     public static string RedactPagesMarked => Get();
     public static string ButtonChangePages => Get();
 }

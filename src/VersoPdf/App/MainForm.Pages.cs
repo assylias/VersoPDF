@@ -20,6 +20,9 @@ public sealed partial class MainForm
         tab.UndoPageChangesRequested = () => UndoPageChanges(tab);
         tab.FlattenRequested = () => Ui.Run(() => RunExclusiveAsync(tab, () => FlattenAsync(tab, openCopy: true)));
         tab.PagesGuard += (_, _) => AskSignedPages(tab);
+        tab.SaveFirstRequested += (_, action) => AskSaveFirst(tab, action);
+        tab.PagesMenuRequested += (_, at) => BeginInvoke(() => ShowPagesMenu(tab, at));
+        tab.PagesMenuDismissed += (_, _) => BeginInvoke(ClosePagesMenu);
         tab.InsertRequested += (_, after) => BeginInvoke(() => Ui.Run(() => RunExclusiveAsync(tab, () => InsertAsync(tab, after))));
         tab.RotateRequested += (_, turns) => BeginInvoke(() => Ui.Run(() => RunExclusiveAsync(tab, () => RotateAsync(tab, turns))));
         tab.ExportRequested += (_, _) => BeginInvoke(() =>
@@ -276,7 +279,7 @@ public sealed partial class MainForm
             return false;
         }
         DropMarks(tab);
-        tab.ReloadWith(bytes, order.Turned[0]);
+        tab.ReloadWith(bytes, tab.LastPage ?? 1); // the page shown stays shown, whichever pages were turned
         if (result.Repaired) tab.ShowRepairedNotice();
         return false;
     }
@@ -325,6 +328,66 @@ public sealed partial class MainForm
                 tab.GuardAsking = false;
             }
         });
+    }
+
+    static readonly string[] s_pageCommands = ["insert", "delete", "cut", "copy", "paste", "extract", "turnLeft", "turnRight"];
+    static readonly string[] s_toolCommands = ["highlight", "comment", "text", "draw"];
+
+    // F21, F24: a click refused for changes not saved (saveFirst). The refusal stays as shown (banner or notice) unless the user saves;
+    // after a save that succeeded, the ribbon command refused just before is sent again, once the page takes it. A gesture made in the
+    // page itself is made again by the user. One question at a time per tab, never from inside the page's message.
+    void AskSaveFirst(DocumentTab tab, string action)
+    {
+        if (tab.SaveFirstAsking)
+        {
+            Log.Write($"tab {tab.Origin}: save-first question already open");
+            return;
+        }
+        var again = tab.TakeRecentCommand(action switch
+        {
+            "pages" => s_pageCommands,
+            "annotate" => s_toolCommands,
+            _ => [],
+        });
+        // A page command acts on the page shown, which the save's bar may move (a resize): that page is shown again first. Saving
+        // annotations and form values does not change the order of the pages.
+        if (action == "pages" && again is { } command && tab.LastPage is { } shown)
+            again = () =>
+            {
+                tab.GoToPage(shown);
+                command();
+            };
+        var name = DisplayText.Sanitize(tab.Title);
+        var (kind, text) = action switch
+        {
+            "pages" => ("saveFirstPages", Strings.Format(Strings.SaveFirstPages, name)),
+            "annotate" => ("saveFirstAnnotate", Strings.Format(Strings.SaveFirstAnnotate, name)),
+            _ => ("saveFirstText", Strings.Format(Strings.SaveFirstText, name)),
+        };
+        AskSaveFirst(tab, kind, text, again);
+    }
+
+    // then: what continues after the save (null: the user does it again). Also for OCR (F27).
+    void AskSaveFirst(DocumentTab tab, string kind, string text, Action? then)
+    {
+        tab.SaveFirstAsking = true;
+        BeginInvoke(() => Ui.Run(async () =>
+        {
+            try
+            {
+                var label = then is null ? Strings.ButtonSave : Strings.ButtonSaveAndContinue;
+                if (!IsOpen(tab) || !_options.Prompt.ConfirmContinue(this, kind, text, label) || !ConfirmMarksStay(tab)) return;
+                if (!await SaveTabAsync(tab, saveAs: false).ConfigureAwait(true) || !IsOpen(tab) || then is null) return;
+                if (await tab.WaitPagesFreeAsync(ReloadWaitTimeout).ConfigureAwait(true) && IsOpen(tab))
+                    then();
+                else
+                    Log.Write($"tab {tab.Origin}: saved, the page did not take the command again");
+            }
+            finally
+            {
+                tab.SaveFirstAsking = false;
+            }
+        }));
     }
 
 

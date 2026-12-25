@@ -241,4 +241,50 @@ public class BridgeStep9Tests
         Assert.False(v.Validate(Msg("pagesGuard", "\"reason\":\"signed\""), "https://versopdf-2.invalid/pdfjs/web/viewer.html").Accepted);
         Assert.False(v.Validate("{\"v\":2,\"type\":\"annotateBlocked\"}", Source).Accepted);
     }
+
+    [Trait("Req", "S1")]
+    [Fact] // U-F21-13: saveFirst {action: pages | annotate} after loaded only; any other action or an extra field is refused
+    public void U_F21_13_save_first_has_two_actions_and_a_closed_schema()
+    {
+        var v = Loaded();
+        Assert.Equal(new SaveFirstMessage("pages"), v.Validate(Msg("saveFirst", "\"action\":\"pages\""), Source).Message);
+        Assert.Equal(new SaveFirstMessage("annotate"), v.Validate(Msg("saveFirst", "\"action\":\"annotate\""), Source).Message);
+        Assert.False(v.Validate(Msg("saveFirst", "\"action\":\"text\""), Source).Accepted);
+        Assert.False(v.Validate(Msg("saveFirst", "\"action\":1"), Source).Accepted);
+        Assert.False(v.Validate(Msg("saveFirst"), Source).Accepted);
+        Assert.False(v.Validate(Msg("saveFirst", "\"action\":\"pages\",\"path\":\"C:\\\\x\""), Source).Accepted);
+        var fresh = new BridgeValidator(Origin);
+        Assert.True(fresh.Validate("{\"v\":1,\"type\":\"ready\",\"pdfjsVersion\":\"6.5.438\"}", Source).Accepted);
+        Assert.False(fresh.Validate(Msg("saveFirst", "\"action\":\"pages\""), Source).Accepted); // ready but not loaded
+    }
+
+    [Trait("Req", "S1")]
+    [Fact] // U-F21-14: pagesMenu {x, y}, integers from 0 to 32767, after loaded only; anything else is refused
+    public void U_F21_14_the_pages_menu_message_is_a_point_and_nothing_else()
+    {
+        var v = Loaded();
+        Assert.Equal(new PagesMenuMessage(120, 340), v.Validate(Msg("pagesMenu", "\"x\":120,\"y\":340"), Source).Message);
+        Assert.Equal(new PagesMenuMessage(0, 32767), v.Validate(Msg("pagesMenu", "\"x\":0,\"y\":32767"), Source).Message);
+        Assert.False(v.Validate(Msg("pagesMenu", "\"x\":-1,\"y\":10"), Source).Accepted);
+        Assert.False(v.Validate(Msg("pagesMenu", "\"x\":10,\"y\":32768"), Source).Accepted);
+        Assert.False(v.Validate(Msg("pagesMenu", "\"x\":1.5,\"y\":10"), Source).Accepted);
+        Assert.False(v.Validate(Msg("pagesMenu", "\"x\":\"1\",\"y\":10"), Source).Accepted);
+        Assert.False(v.Validate(Msg("pagesMenu", "\"x\":10"), Source).Accepted);
+        Assert.False(v.Validate(Msg("pagesMenu", "\"x\":10,\"y\":10,\"command\":\"delete\""), Source).Accepted);
+        var fresh = new BridgeValidator(Origin);
+        Assert.True(fresh.Validate("{\"v\":1,\"type\":\"ready\",\"pdfjsVersion\":\"6.5.438\"}", Source).Accepted);
+        Assert.False(fresh.Validate(Msg("pagesMenu", "\"x\":10,\"y\":10"), Source).Accepted); // ready but not loaded
+    }
+
+    [Trait("Req", "S1")]
+    [Fact] // U-F21-15: pagesMenuDismiss has no field, after loaded only
+    public void U_F21_15_closing_the_pages_menu_carries_nothing()
+    {
+        var v = Loaded();
+        Assert.Equal(new PagesMenuDismissMessage(), v.Validate(Msg("pagesMenuDismiss"), Source).Message);
+        Assert.False(v.Validate(Msg("pagesMenuDismiss", "\"x\":1"), Source).Accepted);
+        var fresh = new BridgeValidator(Origin);
+        Assert.True(fresh.Validate("{\"v\":1,\"type\":\"ready\",\"pdfjsVersion\":\"6.5.438\"}", Source).Accepted);
+        Assert.False(fresh.Validate(Msg("pagesMenuDismiss"), Source).Accepted); // ready but not loaded
+    }
 }

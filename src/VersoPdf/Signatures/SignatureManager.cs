@@ -8,7 +8,9 @@ namespace VersoPdf.Signatures;
 
 // F19: the logic of "Manage signatures", without any window; the dialog (SignatureManagerForm) and the test prompt
 // call it with the opaque ids of Items (read again after every action). add / openFolder / create (F32): the window's commands.
-public sealed class SignatureManager(SignatureStore store, SettingsStore settings, IUserPrompt prompt, Action? add = null, Action? openFolder = null, Action? create = null)
+// canUse: a signature can be inserted in the active document now, as from the Sign menu.
+public sealed class SignatureManager(SignatureStore store, SettingsStore settings, IUserPrompt prompt, Action? add = null, Action? openFolder = null, Action? create = null,
+    Func<bool>? canUse = null)
 {
     IReadOnlyList<SignatureImage> _items = [];
 
@@ -80,6 +82,18 @@ public sealed class SignatureManager(SignatureStore store, SettingsStore setting
     }
 
     public void OpenFolder() => openFolder?.Invoke();
+
+    public bool CanUse => canUse?.Invoke() ?? false;
+
+    // "Use": the signature the window inserts once the dialog has closed; none while signing is unavailable or the file is gone.
+    public string? Chosen { get; private set; }
+
+    public bool Use(string id)
+    {
+        if (!CanUse || Find(id) is not { } image) return false;
+        Chosen = image.Id;
+        return true;
+    }
 
     // F32: a signature drawn or typed in the application.
     public void Create()

@@ -206,7 +206,26 @@ public class OcrScanTests
     }
 
     [Trait("Req", "F27")]
-    [Fact(Timeout = 240_000)] // E-F27-05: unsaved changes first, a signature asks, a password is refused: nothing changes
+    [Fact(Timeout = 240_000)] // E-F27-13: unsaved changes: Save and continue saves them, then the recognition runs (every page has text here)
+    public async Task E_F27_13_save_and_continue_saves_then_recognises()
+    {
+        Assert.SkipUnless(HasEnglish(), "Windows has no English text recognition on this PC");
+        using var files = new TempFiles();
+        var form = files.Pdf("form.pdf", "pages-plain.pdf");
+        var (app, page) = await OpenAsync(form);
+        await using var _a = app;
+        await new Panel(page).FocusFieldAndTypeAsync("Bob");
+        await Edit.WaitDirtyAsync(app, true);
+        await app.AnswerNextPromptAsync("Continue");
+        await AskAsync(app);
+        await app.WaitForStateAsync(x => S9.Prompts(x, "saveFirstOcr") == 1, "asked");
+        var s = await app.WaitForStateAsync(x => S9.Prompts(x, "ocrNothing") == 1, "recognised after the save", 90_000);
+        Assert.Equal(0, S9.Prompts(s, "ocrRefused"));
+        Assert.Contains(PdfFacts.Of(form).Fields, f => f is { Name: "name", Value: "Bob" });
+    }
+
+    [Trait("Req", "F27")]
+    [Fact(Timeout = 240_000)] // E-F27-05: unsaved changes first ask to be saved (Cancel), a signature asks, a password is refused: nothing changes
     public async Task E_F27_05_refusals_change_nothing()
     {
         Assert.SkipUnless(HasEnglish(), "Windows has no English text recognition on this PC");
@@ -221,8 +240,8 @@ public class OcrScanTests
         await new Panel(page).FocusFieldAndTypeAsync("Bob");
         await Edit.WaitDirtyAsync(app, true);
         await AskAsync(app);
-        var s = await app.WaitForStateAsync(x => S9.Prompts(x, "ocrRefused") == 1, "unsaved value");
-        Assert.Equal("unsaved", S9.LastPrompt(s, "ocrRefused").GetProperty("code").GetString());
+        var s = await app.WaitForStateAsync(x => S9.Prompts(x, "saveFirstOcr") == 1, "unsaved value"); // no answer: Cancel
+        Assert.Equal(0, S9.Prompts(s, "ocrRefused"));
         Assert.Equal("Bob", await new Panel(page).FieldValueAsync());
 
         await app.AnswerNextPromptAsync("No");
@@ -242,7 +261,7 @@ public class OcrScanTests
         await app.WaitForTabAsync("Ready", 3);
         await S9.WaitToolsAsync(app, "none", "password", 2);
         await AskAsync(app);
-        s = await app.WaitForStateAsync(x => S9.Prompts(x, "ocrRefused") == 2, "password");
+        s = await app.WaitForStateAsync(x => S9.Prompts(x, "ocrRefused") == 1, "password");
         Assert.Equal("password", S9.LastPrompt(s, "ocrRefused").GetProperty("code").GetString());
         Assert.Equal(before, new[] { form, signed, locked }.Select(Qpdf.Sha).ToArray());
     }

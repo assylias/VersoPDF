@@ -182,8 +182,8 @@ public sealed class ScriptedPrompt : IUserPrompt
         return VersoPdf.Signatures.SignatureDrawing.FromName(parts[0], font, VersoPdf.Signatures.SignatureDrawing.Blue) is { } typed ? new(typed, parts[0]) : null;
     }
 
-    // F19: the dialog driven by queued answers rename <i> | delete <i> | default <i> | create (F32) | close; nested questions (new
-    // name, confirmation, the new signature) take the following answers. No answer left = close.
+    // F19: the dialog driven by queued answers rename <i> | delete <i> | default <i> | create (F32) | use <i> (closes, as the dialog's
+    // "Use") | close; nested questions (new name, confirmation, the new signature) take the following answers. No answer left = close.
     public void ManageSignatures(IWin32Window? owner, VersoPdf.Signatures.SignatureManager manager)
     {
         ArgumentNullException.ThrowIfNull(manager);
@@ -210,6 +210,9 @@ public sealed class ScriptedPrompt : IUserPrompt
                 case "create":
                     manager.Create();
                     break;
+                case "use":
+                    manager.Use(id);
+                    return;
                 default:
                     return;
             }

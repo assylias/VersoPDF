@@ -133,12 +133,14 @@ public sealed partial class MainForm
         if (!SignBlocked) Ui.Run(SignButtonAsync);
     }
 
-    // F19: the "Manage signatures" dialog (IUserPrompt: the real dialog, or the test prompt).
+    // F19: the "Manage signatures" dialog (IUserPrompt: the real dialog, or the test prompt); its "Use" inserts once it has closed.
     public void ManageSignatures()
     {
-        var manager = new SignatureManager(Signatures, _settings, _options.Prompt, AddSignature, OpenSignaturesFolder, CreateSignature);
+        bool CanInsert() => _active >= 0 && !SignBlocked;
+        var manager = new SignatureManager(Signatures, _settings, _options.Prompt, AddSignature, OpenSignaturesFolder, CreateSignature, CanInsert);
         manager.Refresh();
         _options.Prompt.ManageSignatures(this, manager);
+        if (manager.Chosen is { } chosen && CanInsert()) InsertSignature(chosen);
         Ui.Run(RefreshSignaturesAsync);
     }
 

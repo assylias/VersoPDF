@@ -164,6 +164,11 @@ public sealed class TestControlServer(string scope, MainForm form, ScriptedPromp
             },
             // F19: the dialog through IUserPrompt.ManageSignatures (answers queued before), the Sign button and its menu.
             "manageSignatures" => form.ManageSignatures,
+            // F21: a click on an item of the pages menu (turnLeft, turnRight, cut, copy, paste, delete, insert, extract).
+            "pagesMenu" => () =>
+            {
+                if (!form.ClickPagesMenu(args["id"]?.GetValue<string>() ?? "")) throw new FormatException("no such enabled pages menu item");
+            },
             "signButton" => form.ClickSignButton,
             "signMenu" => () =>
             {
@@ -240,6 +245,8 @@ public sealed class TestControlServer(string scope, MainForm form, ScriptedPromp
                 ["hasWebView2"] = t.Control.CoreWebView2 is not null,
                 ["pagesPolicyApplied"] = t.PagesPolicyApplied,
                 ["pagesBusy"] = t.PagesBusy,
+                // F7, F19: a signature insertion has not been answered by the page yet
+                ["inserting"] = t.Inserting,
             });
             foreach (var s in t.Server.Served)
                 served.Add(new JsonObject { ["origin"] = t.Origin, ["method"] = s.Method, ["path"] = s.Path, ["status"] = s.Status, ["hasRange"] = s.HasRange });
@@ -279,6 +286,9 @@ public sealed class TestControlServer(string scope, MainForm form, ScriptedPromp
                 ["isDefault"] = s.IsDefault,
             })]),
             ["signMenuOpens"] = form.SignMenuOpens,
+            // F21: how many times a right click on a thumbnail opened the pages menu
+            ["pagesMenuOpens"] = form.PagesMenuOpens,
+            ["pagesMenuOpen"] = form.PagesMenuOpen,
             ["recycled"] = new JsonArray([.. recycleBin.Recycled.Select(p => (JsonNode)JsonValue.Create(p))]),
             // F20
             ["closedTabs"] = new JsonArray([.. form.ClosedTabList.Select(p => (JsonNode)JsonValue.Create(p))]),

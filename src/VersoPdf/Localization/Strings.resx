@@ -370,7 +370,7 @@
     <value>Delete…</value>
   </data>
   <data name="ButtonAdd" xml:space="preserve">
-    <value>Add…</value>
+    <value>Add existing…</value>
   </data>
   <data name="ButtonOpenFolder" xml:space="preserve">
     <value>Open folder</value>
@@ -853,7 +853,27 @@
     <value>The signature could not be saved.</value>
   </data>
   <data name="ButtonCreate" xml:space="preserve">
-    <value>Create…</value>
+    <value>Create new…</value>
+  </data>
+  <data name="ButtonUse" xml:space="preserve">
+    <value>Use</value>
+  </data>
+  <data name="ButtonSaveAndContinue" xml:space="preserve">
+    <value>Save and continue</value>
+  </data>
+  <data name="SaveFirstPages" xml:space="preserve">
+    <value>&quot;{0}&quot; has changes that are not saved, and pages can be changed only once they are. Save now?
+
+After the save, pages of a document with annotations can be turned or extracted, not moved or deleted.</value>
+  </data>
+  <data name="SaveFirstAnnotate" xml:space="preserve">
+    <value>The page changes of &quot;{0}&quot; are not saved. Annotation tools and form filling come back once they are. Save now?</value>
+  </data>
+  <data name="SaveFirstText" xml:space="preserve">
+    <value>&quot;{0}&quot; has other changes that are not saved. Text can be edited once they are: save now, then click the text again.</value>
+  </data>
+  <data name="SaveFirstOcr" xml:space="preserve">
+    <value>&quot;{0}&quot; has changes that are not saved, and text can be recognised only in the saved document. Save now?</value>
   </data>
   <data name="RedactPagesMarked" xml:space="preserve">
     <value>Changing the pages loads the document again: the areas you marked to black out will be gone. Nothing has been blacked out yet. Change the pages anyway?</value>

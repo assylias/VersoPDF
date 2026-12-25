@@ -7,10 +7,12 @@ namespace VersoPdf.App;
 
 // F19: "Manage signatures". A list of labels (the default one tagged), no preview (the host never decodes an image).
 // Every action goes through SignatureManager; the list is read again after each one and when the dialog comes back to the front.
+// "Use" closes the dialog; the window then inserts the selected signature, as its Sign menu does.
 public sealed class SignatureManagerForm : GraphiteDialog
 {
     readonly SignatureManager _manager;
     readonly ListBox _list;
+    readonly Button _use;
     readonly Button _setDefault;
     readonly Button _rename;
     readonly Button _delete;
@@ -37,6 +39,8 @@ public sealed class SignatureManagerForm : GraphiteDialog
         _list.DrawItem += DrawItem;
         _list.SelectedIndexChanged += (_, _) => UpdateButtons();
         _list.DoubleClick += (_, _) => Run(() => _manager.SetDefault(SelectedId));
+        _use = ThemedButton(Strings.ButtonUse);
+        _use.Click += (_, _) => Use();
         _setDefault = Command(Strings.ButtonSetDefault, () => _manager.SetDefault(SelectedId));
         _rename = Command(Strings.ButtonRename, () => _manager.Rename(this, SelectedId));
         _delete = Command(Strings.ButtonDelete, () => _manager.Delete(this, SelectedId));
@@ -52,7 +56,7 @@ public sealed class SignatureManagerForm : GraphiteDialog
             FlowDirection = FlowDirection.TopDown,
             WrapContents = false,
         };
-        foreach (var b in new[] { _setDefault, _rename, _delete, create, add, folder, close })
+        foreach (var b in new[] { _use, _setDefault, _rename, _delete, create, add, folder, close })
         {
             b.MinimumSize = new Size(LogicalToDeviceUnits(120), 0);
             buttons.Controls.Add(b);
@@ -79,6 +83,14 @@ public sealed class SignatureManagerForm : GraphiteDialog
         return b;
     }
 
+    void Use()
+    {
+        if (_manager.Use(SelectedId))
+            DialogResult = DialogResult.OK;
+        else
+            Fill(null); // the file is gone, or signing became unavailable
+    }
+
     // Runs an action, then shows the list again, keeping the selected file when it is still there.
     void Run(Action action)
     {
@@ -103,6 +115,7 @@ public sealed class SignatureManagerForm : GraphiteDialog
     void UpdateButtons()
     {
         var any = _list.SelectedIndex >= 0;
+        _use.Enabled = any && _manager.CanUse;
         _setDefault.Enabled = any;
         _rename.Enabled = any;
         _delete.Enabled = any;

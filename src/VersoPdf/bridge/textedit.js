@@ -657,6 +657,8 @@
     if (on) {
       restoreView();
       document.documentElement.dataset.versoText = "on";
+      // The clicks on the page are the editor's now: an annotation tool left on would only look chosen (internal 25).
+      app.eventBus.dispatch("switchannotationeditormode", { source: window, mode: lib.AnnotationEditorType.NONE });
     }
     else {
       delete document.documentElement.dataset.versoText;
